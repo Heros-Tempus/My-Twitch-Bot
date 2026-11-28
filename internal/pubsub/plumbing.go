@@ -2,9 +2,13 @@ package pubsub
 
 import (
 	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
 	"encoding/gob"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"syscall"
@@ -12,6 +16,65 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
+const aes256KeySize = 32
+
+func buildAAD(exchange ExchangeName, key RoutingKey) []byte {
+	return []byte(string(exchange) + "\x00" + string(key))
+}
+
+func encryptGCM(plaintext, encKey, aad []byte) ([]byte, error) {
+	if len(encKey) != aes256KeySize {
+		return nil, fmt.Errorf("invalid encryption key length: got %d bytes, want %d", len(encKey), aes256KeySize)
+	}
+
+	block, err := aes.NewCipher(encKey)
+	if err != nil {
+		return nil, fmt.Errorf("create AES cipher: %w", err)
+	}
+
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, fmt.Errorf("create GCM cipher: %w", err)
+	}
+
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return nil, fmt.Errorf("generate nonce: %w", err)
+	}
+
+	out := make([]byte, len(nonce), len(nonce)+len(plaintext)+gcm.Overhead())
+	copy(out, nonce)
+	return gcm.Seal(out, nonce, plaintext, aad), nil
+}
+
+func decryptGCM(payload, encKey, aad []byte) ([]byte, error) {
+	if len(encKey) != aes256KeySize {
+		return nil, fmt.Errorf("invalid encryption key length: got %d bytes, want %d", len(encKey), aes256KeySize)
+	}
+
+	block, err := aes.NewCipher(encKey)
+	if err != nil {
+		return nil, fmt.Errorf("create AES cipher: %w", err)
+	}
+
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, fmt.Errorf("create GCM cipher: %w", err)
+	}
+
+	nonceSize := gcm.NonceSize()
+	if len(payload) < nonceSize {
+		return nil, errors.New("encrypted payload shorter than nonce")
+	}
+
+	nonce, ciphertext := payload[:nonceSize], payload[nonceSize:]
+	plaintext, err := gcm.Open(nil, nonce, ciphertext, aad)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt GCM payload: %w", err)
+	}
+
+	return plaintext, nil
+}
 func DeclareAndBindQueue(ch *amqp.Channel, exchange ExchangeName, queueName QueueName, routingKey RoutingKey) error {
 	table := make(amqp.Table)
 	table["x-dead-letter-exchange"] = "twitch.dlx"

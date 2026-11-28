@@ -147,3 +147,43 @@ func PublishGob[T any](ch *amqp.Channel, exchange ExchangeName, key RoutingKey, 
 		},
 	)
 }
+
+func PublishEncrypted[T any](ch *amqp.Channel, exchange ExchangeName, key RoutingKey, val T, encKey []byte) error {
+	raw, err := json.Marshal(val)
+	if err != nil {
+		return fmt.Errorf("marshal JSON: %w", err)
+	}
+
+	sealed, err := encryptGCM(raw, encKey, buildAAD(exchange, key))
+	if err != nil {
+		return err
+	}
+
+	return ch.PublishWithContext(
+		context.Background(),
+		string(exchange),
+		string(key),
+		false,
+		false,
+		amqp.Publishing{
+			ContentType: "application/octet-stream",
+			Body:        sealed,
+		},
+	)
+}
+
+func SubscribeEncrypted[T any](conn *amqp.Connection, exchange ExchangeName, queueName QueueName, key RoutingKey, queueType SimpleQueueType, handler func(T) AckType, encKey []byte) error {
+	aad := buildAAD(exchange, key)
+
+	return subscribe(conn, exchange, queueName, key, queueType, handler, func(data []byte) (T, error) {
+		var val T
+		plaintext, err := decryptGCM(data, encKey, aad)
+		if err != nil {
+			return val, err
+		}
+		if err := json.Unmarshal(plaintext, &val); err != nil {
+			return val, fmt.Errorf("unmarshal decrypted JSON: %w", err)
+		}
+		return val, nil
+	})
+}

@@ -59,6 +59,6 @@ type ChatFragment struct {
 	ImageURL string `json:"image_url,omitempty"`
 }
 
-	type TrackDisablePayload struct {
-		VideoID string `json:"video_id"`
-	}
+type TrackDisablePayload struct {
+	VideoID string `json:"video_id"`
+}
