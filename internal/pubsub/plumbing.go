@@ -5,12 +5,15 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/gob"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
+	"strings"
 	"syscall"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -22,7 +25,7 @@ func buildAAD(exchange ExchangeName, key RoutingKey) []byte {
 	return []byte(string(exchange) + "\x00" + string(key))
 }
 
-func encryptGCM(plaintext, encKey, aad []byte) ([]byte, error) {
+func EncryptGCM(plaintext, encKey, aad []byte) ([]byte, error) {
 	if len(encKey) != aes256KeySize {
 		return nil, fmt.Errorf("invalid encryption key length: got %d bytes, want %d", len(encKey), aes256KeySize)
 	}
@@ -47,7 +50,7 @@ func encryptGCM(plaintext, encKey, aad []byte) ([]byte, error) {
 	return gcm.Seal(out, nonce, plaintext, aad), nil
 }
 
-func decryptGCM(payload, encKey, aad []byte) ([]byte, error) {
+func DecryptGCM(payload, encKey, aad []byte) ([]byte, error) {
 	if len(encKey) != aes256KeySize {
 		return nil, fmt.Errorf("invalid encryption key length: got %d bytes, want %d", len(encKey), aes256KeySize)
 	}
@@ -190,4 +193,28 @@ func IsConnRefused(err error) bool {
 		}
 	}
 	return false
+}
+
+func ParseEncryptionKey(raw string) ([]byte, error) {
+	val := strings.TrimSpace(raw)
+	if val == "" {
+		return nil, errors.New("encryption key is empty")
+	}
+
+	if len(val) == 64 {
+		key, err := hex.DecodeString(val)
+		if err == nil && len(key) == aes256KeySize {
+			return key, nil
+		}
+	}
+
+	if decoded, err := base64.StdEncoding.DecodeString(val); err == nil && len(decoded) == aes256KeySize {
+		return decoded, nil
+	}
+
+	if len(val) == aes256KeySize {
+		return []byte(val), nil
+	}
+
+	return nil, fmt.Errorf("encryption key must decode to %d bytes (64 hex chars or base64)", aes256KeySize)
 }

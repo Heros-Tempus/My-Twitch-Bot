@@ -29,7 +29,7 @@ func (a *App) setupRabbitMQ(rabbitConString string) error {
 		return fmt.Errorf("error declaring bot exchange: %w", err)
 	}
 
-	if err := pubsub.SubscribeJSON(con, pubsub.ExchangeBot, pubsub.QueueWriterOAuth, pubsub.KeyTokenRefreshed, pubsub.SimpleQueueTypeDurable, a.handleToken); err != nil {
+	if err := pubsub.SubscribeEncrypted(a.rabbitConn, pubsub.ExchangeBot, pubsub.QueueWriterOAuth, pubsub.KeyTokenRefreshed, pubsub.SimpleQueueTypeDurable, a.handleToken, a.encKey); err != nil {
 		a.rabbitChan.Close()
 		a.rabbitConn.Close()
 		return fmt.Errorf("error subscribing to token messages: %w", err)

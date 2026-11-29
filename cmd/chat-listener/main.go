@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Heros-Tempus/My-Twitch-Bot/internal/pubsub"
 	"github.com/joho/godotenv"
 )
 
@@ -17,7 +18,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	encKey, err := pubsub.ParseEncryptionKey(os.Getenv("ENC_KEY"))
+	if err != nil {
+		log.Fatal("Error parsing encryption key:", err)
+	}
+
 	app := newApp()
+	app.encKey = encKey
 	rabbitConString := os.Getenv("RABBIT_CON_STRING")
 	if err := app.setupRabbitMQ(rabbitConString); err != nil {
 		log.Fatalf("Error setting up RabbitMQ: %v", err)
@@ -42,7 +49,7 @@ func main() {
 			log.Println("Bot is shutting down...")
 			break
 		}
-		
+
 		_, valid := app.getToken()
 		if !valid {
 			log.Println("Token is currently invalid or revoked. Waiting before retry...")
@@ -52,12 +59,12 @@ func main() {
 			}
 			continue
 		}
-		
+
 		connCtx, cancelConn := context.WithCancel(ctx)
 		app.setConnectionCancel(cancelConn)
 
 		connectionStartTime := time.Now()
-		
+
 		err := app.ListenToTwitch(connCtx)
 
 		cancelConn()
@@ -65,7 +72,7 @@ func main() {
 		if time.Since(connectionStartTime) > 60*time.Second {
 			currentBackoff = initialBackoff
 		}
-		
+
 		if ctx.Err() != nil {
 			continue
 		}

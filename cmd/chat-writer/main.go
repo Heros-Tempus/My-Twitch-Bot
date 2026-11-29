@@ -7,13 +7,19 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/Heros-Tempus/My-Twitch-Bot/internal/pubsub"
 	"github.com/joho/godotenv"
 )
 
 func main() {
 	_ = godotenv.Load(".env")
 
+	encKey, err := pubsub.ParseEncryptionKey(os.Getenv("ENC_KEY"))
+	if err != nil {
+		log.Fatal("Error parsing encryption key:", err)
+	}
 	app := newApp()
+	app.encKey = encKey
 
 	rabbitConString := os.Getenv("RABBIT_CON_STRING")
 	if err := app.setupRabbitMQ(rabbitConString); err != nil {

@@ -9,13 +9,14 @@ import (
 	"syscall"
 
 	"github.com/Heros-Tempus/My-Twitch-Bot/internal/database"
+	"github.com/Heros-Tempus/My-Twitch-Bot/internal/pubsub"
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
 )
 
 func main() {
 	_ = godotenv.Load(".env")
-
+	
 	dbConString := os.Getenv("POSTGRES_CON_STRING")
 	db, err := sql.Open("postgres", dbConString)
 	if err != nil {
@@ -27,7 +28,12 @@ func main() {
 	}()
 	log.Println("Connected to PostgreSQL")
 
-	app := newApp(database.New(db))
+	encKey, err := pubsub.ParseEncryptionKey(os.Getenv("ENC_KEY"))
+	if err != nil {
+		log.Fatal("Error parsing encryption key:", err)
+	}
+
+	app := newApp(database.New(db), encKey)
 
 	rabbitConString := os.Getenv("RABBIT_CON_STRING")
 	if err := app.setupRabbitMQ(rabbitConString); err != nil {

@@ -83,7 +83,7 @@ func (a *App) publishOAuth(err error) {
 		}
 		return
 	}
-	if pubErr := pubsub.PublishJSON(a.rabbitChan, pubsub.ExchangeBot, pubsub.KeyTokenRefreshed, a.oauth); pubErr != nil {
+	if pubErr := pubsub.PublishEncrypted(a.rabbitChan, pubsub.ExchangeBot, pubsub.KeyTokenRefreshed, a.oauth, a.encKey); pubErr != nil {
 		log.Println("Error publishing OAuth token to RabbitMQ:", pubErr)
 	} else {
 		log.Println("Successfully published OAuth token to RabbitMQ.")

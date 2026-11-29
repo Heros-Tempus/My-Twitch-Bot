@@ -154,7 +154,7 @@ func PublishEncrypted[T any](ch *amqp.Channel, exchange ExchangeName, key Routin
 		return fmt.Errorf("marshal JSON: %w", err)
 	}
 
-	sealed, err := encryptGCM(raw, encKey, buildAAD(exchange, key))
+	sealed, err := EncryptGCM(raw, encKey, buildAAD(exchange, key))
 	if err != nil {
 		return err
 	}
@@ -177,7 +177,7 @@ func SubscribeEncrypted[T any](conn *amqp.Connection, exchange ExchangeName, que
 
 	return subscribe(conn, exchange, queueName, key, queueType, handler, func(data []byte) (T, error) {
 		var val T
-		plaintext, err := decryptGCM(data, encKey, aad)
+		plaintext, err := DecryptGCM(data, encKey, aad)
 		if err != nil {
 			return val, err
 		}

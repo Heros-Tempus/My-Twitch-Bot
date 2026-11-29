@@ -47,9 +47,10 @@ type App struct {
 	ClientsMu      sync.Mutex
 	EffectTriggers map[string]string
 
-	TokenReady chan struct{}
-	TokenOnce  sync.Once
+	TokenReady   chan struct{}
+	TokenOnce    sync.Once
 	AlertPayload []byte
+	encKey       []byte
 }
 
 func NewApp() *App {

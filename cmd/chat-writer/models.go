@@ -14,6 +14,7 @@ type App struct {
 	tokenMu     sync.RWMutex
 	token       models.OAuthToken
 	tokenChange chan struct{}
+	encKey       []byte
 }
 
 func newApp() *App {

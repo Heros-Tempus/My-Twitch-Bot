@@ -2,47 +2,63 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
+	"fmt"
 	"log"
 	"os"
 	"time"
 
 	"github.com/Heros-Tempus/My-Twitch-Bot/internal/database"
 	"github.com/Heros-Tempus/My-Twitch-Bot/internal/models"
+	"github.com/Heros-Tempus/My-Twitch-Bot/internal/pubsub"
 )
 
 func (a *App) loadOAuth(botID string) {
 	clientID := os.Getenv("CLIENT_ID")
 	clientSecret := os.Getenv("CLIENT_SECRET")
 
-	auth, err := a.db.GetAuth(context.Background(), botID)
+	authRow, err := a.db.GetAuth(context.Background(), botID)
 	if err == nil {
-		a.oauth = models.OAuthToken{
-			BotAccountID: auth.TwitchBotAccountID,
-			OwnerID:      auth.TwitchOwnerID,
-			Token:        auth.OauthKey,
-			Refresh:      auth.OauthRefreshKey,
-			ClientID:     auth.TwitchClientID,
-			ClientSecret: auth.TwitchClientSecret,
-			ExpiresAt:    auth.OauthExpiresAt.Time,
+		token, err1 := decryptDBField(authRow.OauthKey, authRow.TwitchBotAccountID, "oauth_key", a.encKey)
+		refresh, err2 := decryptDBField(authRow.OauthRefreshKey, authRow.TwitchBotAccountID, "oauth_refresh_key", a.encKey)
+		secret, err3 := decryptDBField(authRow.TwitchClientSecret, authRow.TwitchBotAccountID, "twitch_client_secret", a.encKey)
+		if err1 == nil && err2 == nil && err3 == nil {
+			a.oauth = models.OAuthToken{
+				BotAccountID: authRow.TwitchBotAccountID,
+				OwnerID:      authRow.TwitchOwnerID,
+				Token:        token,
+				Refresh:      refresh,
+				ClientID:     authRow.TwitchClientID,
+				ClientSecret: secret,
+				ExpiresAt:    authRow.OauthExpiresAt.Time,
+			}
+			if refreshErr := a.refreshOAuth(); refreshErr == nil {
+				log.Printf("Failed to refresh DB token: %v", refreshErr)
+				return
+			}
+		} else {
+			log.Printf("Failed to decrypt DB auth row (stale plaintext or wrong key): key=%v refresh=%v secret=%v", err1, err2, err3)
 		}
-		refreshErr := a.refreshOAuth()
-		if refreshErr == nil {
-			return
-		}
-		log.Printf("Failed to refresh DB token: %v", refreshErr)
 	} else {
 		log.Printf("No valid auth found in DB for bot %s.", botID)
 	}
 
 	err = a.runManualAuthFlow(botID, clientID, clientSecret)
 	if err == nil {
+		encSecret, err1 := encryptDBField(clientSecret, botID, "twitch_client_secret", a.encKey)
+		encToken, err2 := encryptDBField(a.oauth.Token, botID, "oauth_key", a.encKey)
+		encRefresh, err3 := encryptDBField(a.oauth.Refresh, botID, "oauth_refresh_key", a.encKey)
+		if err1 != nil || err2 != nil || err3 != nil {
+			log.Printf("Warning: Failed to encrypt token for DB insert: %v %v %v", err1, err2, err3)
+			return
+		}
 		_, dbErr := a.db.SetAuth(context.Background(), database.SetAuthParams{
 			TwitchBotAccountID: botID,
 			TwitchOwnerID:      a.oauth.OwnerID,
 			TwitchClientID:     clientID,
-			TwitchClientSecret: clientSecret,
-			OauthKey:           a.oauth.Token,
-			OauthRefreshKey:    a.oauth.Refresh,
+			TwitchClientSecret: encSecret,
+			OauthKey:           encToken,
+			OauthRefreshKey:    encRefresh,
 		})
 		if dbErr != nil {
 			log.Printf("Warning: Failed to save newly granted token to DB: %v", dbErr)
@@ -51,7 +67,6 @@ func (a *App) loadOAuth(botID string) {
 	}
 
 	log.Printf("Manual authorization failed or timed out: %v", err)
-
 	a.loadEnvOAuth(botID)
 }
 
@@ -81,18 +96,25 @@ func (a *App) refreshOAuth() error {
 		return err
 	}
 
+	encToken, err1 := encryptDBField(newOauth.Token, newOauth.BotAccountID, "oauth_key", a.encKey)
+	encRefresh, err2 := encryptDBField(newOauth.Refresh, newOauth.BotAccountID, "oauth_refresh_key", a.encKey)
+
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	log.Println("Persisting refreshed OAuth token to PostgreSQL...")
-	if err := a.db.RefreshOauth(ctx, database.RefreshOauthParams{
-		OauthKey:           newOauth.Token,
-		OauthRefreshKey:    newOauth.Refresh,
-		TwitchBotAccountID: newOauth.BotAccountID,
-	}); err != nil {
-		log.Printf("Error updating database with new OAuth token: %v", err)
+	if err1 != nil || err2 != nil {
+		log.Printf("Error encrypting refreshed token for DB: %v %v", err1, err2)
 	} else {
-		log.Println("Successfully persisted refreshed OAuth token to PostgreSQL.")
+		log.Println("Persisting encrypted refreshed OAuth token to PostgreSQL...")
+		if err := a.db.RefreshOauth(ctx, database.RefreshOauthParams{
+			OauthKey:           encToken,
+			OauthRefreshKey:    encRefresh,
+			TwitchBotAccountID: newOauth.BotAccountID,
+		}); err != nil {
+			log.Printf("Error updating database with new OAuth token: %v", err)
+		} else {
+			log.Println("Successfully persisted encrypted OAuth token to PostgreSQL.")
+		}
 	}
 
 	a.oauth = newOauth
@@ -100,6 +122,28 @@ func (a *App) refreshOAuth() error {
 	a.publishOAuth(nil)
 	log.Println("Successfully published refreshed OAuth token.")
 	return nil
+}
+
+func encryptDBField(plain, accountID, column string, encKey []byte) (string, error) {
+	aad := []byte(accountID + "\x00" + column)
+	sealed, err := pubsub.EncryptGCM([]byte(plain), encKey, aad)
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(sealed), nil
+}
+
+func decryptDBField(encoded, accountID, column string, encKey []byte) (string, error) {
+	aad := []byte(accountID + "\x00" + column)
+	raw, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return "", fmt.Errorf("decode %s: %w", column, err)
+	}
+	plain, err := pubsub.DecryptGCM(raw, encKey, aad)
+	if err != nil {
+		return "", fmt.Errorf("decrypt %s: %w", column, err)
+	}
+	return string(plain), nil
 }
 
 func (a *App) run(ctx context.Context) {

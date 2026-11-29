@@ -12,7 +12,7 @@ import (
 
 type App struct {
 	rabbitConn *amqp.Connection
-	rabbitChan     *amqp.Channel
+	rabbitChan *amqp.Channel
 
 	tokenMu       sync.RWMutex
 	token         models.OAuthToken
@@ -24,6 +24,8 @@ type App struct {
 
 	connMu     sync.Mutex
 	connCancel context.CancelFunc
+
+	encKey []byte
 }
 
 func newApp() *App {

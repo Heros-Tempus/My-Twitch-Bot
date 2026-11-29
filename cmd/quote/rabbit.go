@@ -30,7 +30,7 @@ func (app *App) setupRabbitMQ(rabbitConString string) error {
 		return fmt.Errorf("Error declaring bot exchange: %w", err)
 	}
 	
-	err = pubsub.SubscribeJSON(con, pubsub.ExchangeBot, pubsub.QueueQuoteOAuth, pubsub.KeyTokenRefreshed, pubsub.SimpleQueueTypeDurable, app.HandleAuthMessage)
+	err = pubsub.SubscribeEncrypted(app.RabbitConn, pubsub.ExchangeBot, pubsub.QueueQuoteOAuth, pubsub.KeyTokenRefreshed, pubsub.SimpleQueueTypeDurable, app.HandleAuthMessage, app.encKey)
 	if err != nil {
 		app.RabbitChann.Close()
 		app.RabbitConn.Close()

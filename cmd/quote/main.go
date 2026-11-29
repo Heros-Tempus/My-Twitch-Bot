@@ -8,17 +8,19 @@ import (
 	"syscall"
 
 	"github.com/Heros-Tempus/My-Twitch-Bot/internal/database"
+	"github.com/Heros-Tempus/My-Twitch-Bot/internal/pubsub"
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 type App struct {
-	DB         *database.Queries
-	RabbitConn *amqp.Connection
-	RabbitChann     *amqp.Channel
-	TokenCache *TokenCache
-	OwnerID    string
+	DB          *database.Queries
+	RabbitConn  *amqp.Connection
+	RabbitChann *amqp.Channel
+	TokenCache  *TokenCache
+	OwnerID     string
+	encKey       []byte
 }
 
 func main() {
@@ -36,10 +38,17 @@ func main() {
 	defer dbConn.Close()
 	log.Println("Connected to PostgreSQL")
 
+	encKey, err := pubsub.ParseEncryptionKey(os.Getenv("ENC_KEY"))
+	if err != nil {
+		log.Fatal("Error parsing encryption key:", err)
+	}
 	app := &App{
-		DB:         database.New(dbConn),
-		TokenCache: &TokenCache{},
-		OwnerID:    ownerID,
+		DB:          database.New(dbConn),
+		RabbitConn:  nil,
+		RabbitChann: nil,
+		TokenCache:  &TokenCache{},
+		OwnerID:     ownerID,
+		encKey:       encKey,
 	}
 
 	rabbitConString := os.Getenv("RABBIT_CON_STRING")
@@ -53,9 +62,9 @@ func main() {
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 	<-sigChan
-	
+
 	log.Println("\nReceived shutdown signal. Initiating graceful shutdown...")
-	
+
 	if app.RabbitChann != nil {
 		app.RabbitChann.Close()
 	}

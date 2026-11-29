@@ -9,17 +9,24 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Heros-Tempus/My-Twitch-Bot/internal/pubsub"
 	"github.com/joho/godotenv"
 )
 
 func main() {
 	_ = godotenv.Load()
-	
+
 	ownerID := os.Getenv("OWNER_ID")
 	rabbitConString := os.Getenv("RABBIT_CON_STRING")
-	
+
+	encKey, err := pubsub.ParseEncryptionKey(os.Getenv("ENC_KEY"))
+	if err != nil {
+		log.Fatal("Error parsing encryption key:", err)
+	}
+
 	log.Println("Booting chat-overlay service...")
 	app := NewApp()
+	app.encKey = encKey
 
 	log.Println("Fetching 3rd Party Emotes...")
 	if err := fetch7TVEmotes(ownerID, app.Cache); err != nil {
