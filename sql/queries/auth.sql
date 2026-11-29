@@ -20,8 +20,8 @@ WHERE twitch_bot_account_id = $6;
 
 -- name: RefreshOauth :exec
 UPDATE auth 
-SET oauth_key = $1, oauth_refresh_key = $2
-WHERE twitch_bot_account_id = $3;
+SET oauth_key = $1, oauth_refresh_key = $2, twitch_client_secret = $3
+WHERE twitch_bot_account_id = $4;
 
 -- name: DeleteAuth :exec
 DELETE FROM auth WHERE twitch_bot_account_id = $1;

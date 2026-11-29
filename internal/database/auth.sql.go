@@ -40,18 +40,24 @@ func (q *Queries) GetAuth(ctx context.Context, twitchBotAccountID string) (Auth,
 
 const refreshOauth = `-- name: RefreshOauth :exec
 UPDATE auth 
-SET oauth_key = $1, oauth_refresh_key = $2
-WHERE twitch_bot_account_id = $3
+SET oauth_key = $1, oauth_refresh_key = $2, twitch_client_secret = $3
+WHERE twitch_bot_account_id = $4
 `
 
 type RefreshOauthParams struct {
 	OauthKey           string
 	OauthRefreshKey    string
+	TwitchClientSecret string
 	TwitchBotAccountID string
 }
 
 func (q *Queries) RefreshOauth(ctx context.Context, arg RefreshOauthParams) error {
-	_, err := q.db.ExecContext(ctx, refreshOauth, arg.OauthKey, arg.OauthRefreshKey, arg.TwitchBotAccountID)
+	_, err := q.db.ExecContext(ctx, refreshOauth,
+		arg.OauthKey,
+		arg.OauthRefreshKey,
+		arg.TwitchClientSecret,
+		arg.TwitchBotAccountID,
+	)
 	return err
 }
 
