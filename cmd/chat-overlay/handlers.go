@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/Heros-Tempus/My-Twitch-Bot/internal/models"
 	"github.com/Heros-Tempus/My-Twitch-Bot/internal/pubsub"
@@ -15,7 +16,7 @@ func (a *App) handleAuthUpdate(msg models.OAuthToken) pubsub.AckType {
 	a.ClientsMu.Lock()
 	a.AlertPayload = nil
 	a.ClientsMu.Unlock()
-	
+
 	if err := fetchTwitchBadges(msg.OwnerID, msg.Token, msg.ClientID, a.Cache); err != nil {
 		log.Printf("Failed to fetch Twitch badges: %v", err)
 	} else {
@@ -34,7 +35,7 @@ func (a *App) handleAuthFailure(msg models.EmptySignal) pubsub.AckType {
 
 	alertMsg := models.OverlayMessage{
 		DisplayName: "SYSTEM",
-		Color:       "#FF0000", 
+		Color:       "#FF0000",
 		RawText:     "ACTION REQUIRED: Twitch OAuth Token Failed! Check desktop console to authorize.",
 		Fragments: []models.ChatFragment{
 			{
@@ -50,7 +51,12 @@ func (a *App) handleAuthFailure(msg models.EmptySignal) pubsub.AckType {
 		a.ClientsMu.Lock()
 		a.AlertPayload = payload
 		a.ClientsMu.Unlock()
-		a.broadcastMessage(payload)
+		go func() {
+			for i := 0; i < 10; i++ {
+				a.broadcastMessage(payload)
+				time.Sleep(5 * time.Second)
+			}
+		}()
 	} else {
 		log.Printf("Failed to marshal auth failure alert: %v", err)
 	}
