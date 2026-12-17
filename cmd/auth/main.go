@@ -28,7 +28,18 @@ func main() {
 	}()
 	log.Println("Connected to PostgreSQL")
 
-	encKey, err := pubsub.ParseEncryptionKey(os.Getenv("ENC_KEY"))
+	rawKey, set := os.LookupEnv("ENC_KEY")
+	if !set {
+		generatedKey, genErr := pubsub.GenEncryptionKey()
+		err = genErr
+		if err != nil {
+			log.Fatal("Error generating encryption key:", err)
+		}
+		rawKey = string(generatedKey)
+		os.Setenv("ENC_KEY", string(rawKey))
+	}
+	
+	encKey, err := pubsub.ParseEncryptionKey(rawKey)
 	if err != nil {
 		log.Fatal("Error parsing encryption key:", err)
 	}
