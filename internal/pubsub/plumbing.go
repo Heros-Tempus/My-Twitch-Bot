@@ -195,15 +195,6 @@ func IsConnRefused(err error) bool {
 	return false
 }
 
-func GenEncryptionKey() ([]byte, error) {
-	key := make([]byte, aes256KeySize)
-	_, err := rand.Read(key)
-	if err != nil {
-		return nil, err
-	}
-	return key, nil
-}
-
 func ParseEncryptionKey(raw string) ([]byte, error) {
 	val := strings.TrimSpace(raw)
 	if val == "" {
