@@ -51,7 +51,7 @@ services:
     environment:
       - RABBIT_CON_STRING=amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672/
       - POSTGRES_CON_STRING=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}/${POSTGRES_DB}?sslmode=disable
-      - ENC_KEY: /keys/aes256.key
+      - AES_KEY_FILE=/keys/aes256.key
     volumes:
       - bot_keys:/keys:ro
     depends_on:
@@ -70,7 +70,7 @@ services:
       - .env
     environment:
       - RABBIT_CON_STRING=amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672/
-      - ENC_KEY: /keys/aes256.key
+      - AES_KEY_FILE=/keys/aes256.key
     volumes:
       - bot_keys:/keys:ro
     depends_on:
@@ -91,7 +91,7 @@ services:
       - .env
     environment:
       - RABBIT_CON_STRING=amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672/
-      - ENC_KEY: /keys/aes256.key
+      - AES_KEY_FILE=/keys/aes256.key
     volumes:
       - bot_keys:/keys:ro
     depends_on:
@@ -113,7 +113,7 @@ services:
     environment:
       - RABBIT_CON_STRING=amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672/
       - POSTGRES_CON_STRING=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}/${POSTGRES_DB}?sslmode=disable
-      - AES_KEY_FILE: /keys/aes256.key
+      - AES_KEY_FILE=/keys/aes256.key
     volumes:
       - bot_keys:/keys:ro
     depends_on:
@@ -166,7 +166,7 @@ services:
     environment:
       - RABBIT_CON_STRING=amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672/
       - POSTGRES_CON_STRING=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}/${POSTGRES_DB}?sslmode=disable
-      - ENC_KEY: /keys/aes256.key
+      - AES_KEY_FILE=/keys/aes256.key
     volumes:
       - bot_keys:/keys:ro
     depends_on:

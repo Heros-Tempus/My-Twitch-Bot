@@ -38,7 +38,7 @@ func main() {
 	defer dbConn.Close()
 	log.Println("Connected to PostgreSQL")
 
-	encKey, err := pubsub.ParseEncryptionKey(os.Getenv("ENC_KEY"))
+	encKey, err := pubsub.LoadEncryptionKey()
 	if err != nil {
 		log.Fatal("Error parsing encryption key:", err)
 	}

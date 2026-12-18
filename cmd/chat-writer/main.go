@@ -14,7 +14,7 @@ import (
 func main() {
 	_ = godotenv.Load(".env")
 
-	encKey, err := pubsub.ParseEncryptionKey(os.Getenv("ENC_KEY"))
+	encKey, err := pubsub.LoadEncryptionKey()
 	if err != nil {
 		log.Fatal("Error parsing encryption key:", err)
 	}

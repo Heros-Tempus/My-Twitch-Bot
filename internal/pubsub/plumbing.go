@@ -16,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/joho/godotenv"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
@@ -217,4 +218,36 @@ func ParseEncryptionKey(raw string) ([]byte, error) {
 	}
 
 	return nil, fmt.Errorf("encryption key must decode to %d bytes (64 hex chars or base64)", aes256KeySize)
+}
+
+func ParseEncryptionKeyBytes(raw []byte) ([]byte, error) {
+	if len(raw) == 0 {
+		return nil, errors.New("encryption key file is empty")
+	}
+
+	if len(raw) == aes256KeySize {
+		out := make([]byte, aes256KeySize)
+		copy(out, raw)
+		return out, nil
+	}
+
+	trimmed := bytes.TrimSpace(raw)
+	return ParseEncryptionKey(string(trimmed))
+}
+
+func LoadEncryptionKey() ([]byte, error) {
+	if keyPath := strings.TrimSpace(os.Getenv("AES_KEY_FILE")); keyPath != "" {
+		raw, err := os.ReadFile(keyPath)
+		if err != nil {
+			return nil, fmt.Errorf("read AES_KEY_FILE %q: %w", keyPath, err)
+		}
+		return ParseEncryptionKeyBytes(raw)
+	}
+
+	_ = godotenv.Load(".env")
+	if envKey := os.Getenv("ENC_KEY"); strings.TrimSpace(envKey) != "" {
+		return ParseEncryptionKey(envKey)
+	}
+
+	return nil, errors.New("neither AES_KEY_FILE nor ENC_KEY is set")
 }

@@ -19,7 +19,7 @@ func main() {
 	ownerID := os.Getenv("OWNER_ID")
 	rabbitConString := os.Getenv("RABBIT_CON_STRING")
 
-	encKey, err := pubsub.ParseEncryptionKey(os.Getenv("ENC_KEY"))
+	encKey, err := pubsub.LoadEncryptionKey()
 	if err != nil {
 		log.Fatal("Error parsing encryption key:", err)
 	}
